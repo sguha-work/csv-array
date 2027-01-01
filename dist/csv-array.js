@@ -13,6 +13,7 @@ import path from "path";
 import { Worker } from "worker_threads";
 import LineByLine from "line-by-line";
 import { fileURLToPath } from "url";
+import { detectTabFields, splitTabLine } from "./tsv.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -56,11 +57,10 @@ function getDataFromLine(line) {
     return dataArray;
 }
 /**
- * Builds the output row for a given raw line, using the header array and the
+ * Builds the output row from parsed fields, using the header array and the
  * considerFirstRowAsHeading flag to decide what shape the return value takes.
  */
-function buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading) {
-    const dataArray = getDataFromLine(line);
+function buildOutputData(tempAttributeNameArray, dataArray, considerFirstRowAsHeading) {
     if (!considerFirstRowAsHeading) {
         if (tempAttributeNameArray.length === 1) {
             return dataArray[0] ?? "";
@@ -86,6 +86,7 @@ function parseFile(fileName, resolve, considerFirstRowAsHeading) {
     const readStream = new LineByLine(fileName);
     const tempDataArray = [];
     let tempAttributeNameArray = [];
+    let splitLine = getDataFromLine;
     let tempLineCounter = 0;
     readStream.on("error", () => {
         console.log("Cannot read the file any more.");
@@ -93,7 +94,10 @@ function parseFile(fileName, resolve, considerFirstRowAsHeading) {
     readStream.on("line", (line) => {
         readStream.pause();
         if (tempLineCounter === 0) {
-            tempAttributeNameArray = line.split(",");
+            const tabFields = detectTabFields(line);
+            if (tabFields)
+                splitLine = splitTabLine;
+            tempAttributeNameArray = tabFields ?? line.split(",");
             if (!considerFirstRowAsHeading) {
                 if (tempAttributeNameArray.length === 1) {
                     tempDataArray.push(line);
@@ -105,7 +109,7 @@ function parseFile(fileName, resolve, considerFirstRowAsHeading) {
             tempLineCounter = 1;
         }
         else {
-            tempDataArray.push(buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading));
+            tempDataArray.push(buildOutputData(tempAttributeNameArray, splitLine(line), considerFirstRowAsHeading));
         }
         readStream.resume();
     });

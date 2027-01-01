@@ -8,6 +8,7 @@
 
 import { workerData, parentPort } from "worker_threads";
 import LineByLine from "line-by-line";
+import { detectTabFields, splitTabLine } from "./tsv.js";
 
 interface WorkerInput {
   fileName: string;
@@ -60,11 +61,9 @@ function getDataFromLine(line: string): string[] {
  */
 function buildOutputData(
   tempAttributeNameArray: string[],
-  line: string,
+  dataArray: string[],
   considerFirstRowAsHeading: boolean
 ): Record<string, string> | string[] | string {
-  const dataArray = getDataFromLine(line);
-
   if (!considerFirstRowAsHeading) {
     if (tempAttributeNameArray.length === 1) {
       return dataArray[0] ?? "";
@@ -86,6 +85,7 @@ const { fileName, considerFirstRowAsHeading, pagination } = workerData as Worker
 const readStream = new LineByLine(fileName);
 const tempDataArray: (Record<string, string> | string[] | string)[] = [];
 let tempAttributeNameArray: string[] = [];
+let splitLine = getDataFromLine;
 let tempLineCounter = 0;
 let dataRowCount = 0;
 
@@ -97,7 +97,9 @@ readStream.on("line", (line: string) => {
   readStream.pause();
 
   if (tempLineCounter === 0) {
-    tempAttributeNameArray = line.split(",");
+    const tabFields = detectTabFields(line);
+    if (tabFields) splitLine = splitTabLine;
+    tempAttributeNameArray = tabFields ?? line.split(",");
     if (!considerFirstRowAsHeading) {
       if (dataRowCount >= pagination.start && dataRowCount < pagination.start + pagination.count) {
         if (tempAttributeNameArray.length === 1) {
@@ -112,7 +114,7 @@ readStream.on("line", (line: string) => {
   } else {
     if (dataRowCount >= pagination.start && dataRowCount < pagination.start + pagination.count) {
       tempDataArray.push(
-        buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading)
+        buildOutputData(tempAttributeNameArray, splitLine(line), considerFirstRowAsHeading)
       );
     }
     dataRowCount++;
