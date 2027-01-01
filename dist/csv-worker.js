@@ -7,6 +7,7 @@
  */
 import { workerData, parentPort } from "worker_threads";
 import LineByLine from "line-by-line";
+import { detectTabFields, splitTabLine } from "./tsv.js";
 /**
  * Parses a single CSV line and returns an array of field values.
  * Handles quoted fields that may contain commas.
@@ -47,8 +48,7 @@ function getDataFromLine(line) {
  * Builds the output row data for a given line.
  * Returns an object (keyed by headings) or a primitive / array depending on config.
  */
-function buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading) {
-    const dataArray = getDataFromLine(line);
+function buildOutputData(tempAttributeNameArray, dataArray, considerFirstRowAsHeading) {
     if (!considerFirstRowAsHeading) {
         if (tempAttributeNameArray.length === 1) {
             return dataArray[0] ?? "";
@@ -70,6 +70,7 @@ const { fileName, considerFirstRowAsHeading, pagination } = workerData;
 const readStream = new LineByLine(fileName);
 const tempDataArray = [];
 let tempAttributeNameArray = [];
+let splitLine = getDataFromLine;
 let tempLineCounter = 0;
 let dataRowCount = 0;
 readStream.on("error", () => {
@@ -78,7 +79,10 @@ readStream.on("error", () => {
 readStream.on("line", (line) => {
     readStream.pause();
     if (tempLineCounter === 0) {
-        tempAttributeNameArray = line.split(",");
+        const tabFields = detectTabFields(line);
+        if (tabFields)
+            splitLine = splitTabLine;
+        tempAttributeNameArray = tabFields ?? line.split(",");
         if (!considerFirstRowAsHeading) {
             if (dataRowCount >= pagination.start && dataRowCount < pagination.start + pagination.count) {
                 if (tempAttributeNameArray.length === 1) {
@@ -94,7 +98,7 @@ readStream.on("line", (line) => {
     }
     else {
         if (dataRowCount >= pagination.start && dataRowCount < pagination.start + pagination.count) {
-            tempDataArray.push(buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading));
+            tempDataArray.push(buildOutputData(tempAttributeNameArray, splitLine(line), considerFirstRowAsHeading));
         }
         dataRowCount++;
         // Stop reading early if we have fulfilled the pagination count

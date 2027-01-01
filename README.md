@@ -44,6 +44,13 @@ function parseCSV(
 
 ### Behavior & Features
 
+#### Tab-separated files
+Use the same API for TSV files, for example `await parseCSV("positions.tsv")`.
+The parser uses tabs throughout the file if the first line contains an unquoted
+tab and no unquoted comma. Otherwise it keeps the default comma separator.
+This also works without headings and with worker pagination. Quote a field
+containing a tab, and write `""` for a literal quote inside a quoted field.
+
 #### Promises vs Callbacks
 You can use standard callbacks or omit the callback parameter entirely to receive a `Promise<CSVRow[]>`:
 ```js

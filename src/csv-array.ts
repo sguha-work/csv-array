@@ -14,6 +14,7 @@ import path from "path";
 import { Worker } from "worker_threads";
 import LineByLine from "line-by-line";
 import { fileURLToPath } from "url";
+import { detectTabFields, splitTabLine } from "./tsv.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,16 +82,14 @@ function getDataFromLine(line: string): string[] {
 }
 
 /**
- * Builds the output row for a given raw line, using the header array and the
+ * Builds the output row from parsed fields, using the header array and the
  * considerFirstRowAsHeading flag to decide what shape the return value takes.
  */
 function buildOutputData(
   tempAttributeNameArray: string[],
-  line: string,
+  dataArray: string[],
   considerFirstRowAsHeading: boolean
 ): CSVRow {
-  const dataArray = getDataFromLine(line);
-
   if (!considerFirstRowAsHeading) {
     if (tempAttributeNameArray.length === 1) {
       return dataArray[0] ?? "";
@@ -120,6 +119,7 @@ function parseFile(
 
   const tempDataArray: CSVRow[] = [];
   let tempAttributeNameArray: string[] = [];
+  let splitLine = getDataFromLine;
   let tempLineCounter = 0;
 
   readStream.on("error", () => {
@@ -130,7 +130,9 @@ function parseFile(
     readStream.pause();
 
     if (tempLineCounter === 0) {
-      tempAttributeNameArray = line.split(",");
+      const tabFields = detectTabFields(line);
+      if (tabFields) splitLine = splitTabLine;
+      tempAttributeNameArray = tabFields ?? line.split(",");
       if (!considerFirstRowAsHeading) {
         if (tempAttributeNameArray.length === 1) {
           tempDataArray.push(line);
@@ -141,7 +143,7 @@ function parseFile(
       tempLineCounter = 1;
     } else {
       tempDataArray.push(
-        buildOutputData(tempAttributeNameArray, line, considerFirstRowAsHeading)
+        buildOutputData(tempAttributeNameArray, splitLine(line), considerFirstRowAsHeading)
       );
     }
 
